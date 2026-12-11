@@ -15,6 +15,43 @@ def test_base_email_message_with_template_name():
     assert email.template_name == custom_template
 
 
+def test_email_renders_inherited_template_blocks(settings, mailoutbox):
+    templates = {
+        "base.html": (
+            "{% block subject %}Account notification{% endblock %}"
+            "{% block text_body %}Hello {{ recipient }}{% endblock %}"
+            "{% block html_body %}<main>"
+            "{% block content %}{% endblock %}</main>{% endblock %}"
+        ),
+        "layout.html": (
+            '{% extends "base.html" %}'
+            "{% block subject %}{{ block.super }}: update{% endblock %}"
+        ),
+        "notification.html": (
+            '{% extends "layout.html" %}'
+            "{% block content %}<p>Hello {{ recipient }}</p>{% endblock %}"
+        ),
+    }
+    settings.TEMPLATES = [
+        {
+            "BACKEND": "django.template.backends.django.DjangoTemplates",
+            "OPTIONS": {
+                "loaders": [("django.template.loaders.locmem.Loader", templates)]
+            },
+        }
+    ]
+    email = BaseEmailMessage(
+        template_name="notification.html", context={"recipient": "Alice"}
+    )
+
+    email.send(["alice@example.com"])
+
+    message = mailoutbox[0]
+    assert message.subject == "Account notification: update"
+    assert message.body == "Hello Alice"
+    assert message.alternatives == [("<main><p>Hello Alice</p></main>", "text/html")]
+
+
 def test_attach_body_html_only():
     email = BaseEmailMessage()
     # Use reflection to set html attribute

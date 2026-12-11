@@ -7,6 +7,12 @@ from djoser.conf import settings
 from django.core import mail
 from django.template.context import make_context
 from django.template.loader import get_template
+from django.template.loader_tags import (
+    BLOCK_CONTEXT_KEY,
+    BlockContext,
+    BlockNode,
+    ExtendsNode,
+)
 from django.views.generic.base import ContextMixin
 
 
@@ -63,9 +69,24 @@ class BaseEmailMessage(mail.EmailMultiAlternatives, ContextMixin):
 
     def render(self):
         context = make_context(self.get_context_data(), request=self.request)
-        template = get_template(self.template_name)
-        with context.bind_template(template.template):
-            for node in template.template.nodelist:
+        template = get_template(self.template_name).template
+        with context.bind_template(template):
+            extends_nodes = template.nodelist.get_nodes_by_type(ExtendsNode)
+            if extends_nodes:
+                block_context = BlockContext()
+                context.render_context[BLOCK_CONTEXT_KEY] = block_context
+                while extends_nodes:
+                    extends_node = extends_nodes[0]
+                    block_context.add_blocks(extends_node.blocks)
+                    template = extends_node.get_parent(context)
+                    extends_nodes = template.nodelist.get_nodes_by_type(ExtendsNode)
+                block_context.add_blocks(
+                    {
+                        node.name: node
+                        for node in template.nodelist.get_nodes_by_type(BlockNode)
+                    }
+                )
+            for node in template.nodelist:
                 self._process_node(node, context)
         self._attach_body()
 
