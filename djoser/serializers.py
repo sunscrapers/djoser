@@ -169,8 +169,6 @@ class UidAndTokenSerializer(serializers.Serializer):
     }
 
     def validate(self, attrs):
-        validated_data = super().validate(attrs)
-
         # uid validation have to be here, because validate_<field_name>
         # doesn't work with modelserializer
         try:
@@ -185,13 +183,15 @@ class UidAndTokenSerializer(serializers.Serializer):
         is_token_valid = self.context["view"].token_generator.check_token(
             self.user, self.initial_data.get("token", "")
         )
-        if is_token_valid:
-            return validated_data
-        else:
+        if not is_token_valid:
             key_error = "invalid_token"
             raise ValidationError(
                 {"token": [self.error_messages[key_error]]}, code=key_error
             )
+
+        # Validate the remaining data (e.g. the new password) only once
+        # self.user is known, so that it is checked against the right user.
+        return super().validate(attrs)
 
 
 class ActivationSerializer(UidAndTokenSerializer):

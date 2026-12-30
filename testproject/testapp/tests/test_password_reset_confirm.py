@@ -167,6 +167,30 @@ def test_post_not_reset_if_fails_password_validation(api_client, djoser_settings
 
 
 @pytest.mark.django_db
+def test_post_validates_new_password_against_reset_user(api_client, settings):
+    settings.AUTH_PASSWORD_VALIDATORS = [
+        {
+            "NAME": "django.contrib.auth.password_validation."
+            "UserAttributeSimilarityValidator"
+        }
+    ]
+    base_url = reverse("user-reset-password-confirm")
+    user = UserFactory.create()
+    data = {
+        "uid": djoser.utils.encode_uid(user.pk),
+        "token": default_token_generator.make_token(user),
+        "new_password": user.email,
+    }
+
+    response = api_client.post(base_url, data)
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "new_password" in response.data
+    user.refresh_from_db()
+    assert not user.check_password(data["new_password"])
+
+
+@pytest.mark.django_db
 def test_post_password_changed_confirmation_email(
     api_client, djoser_settings, mailoutbox
 ):
